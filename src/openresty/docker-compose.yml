@@ -1,0 +1,204 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official OpenResty image
+    # (openresty/openresty on
+    # Docker Hub, the OpenResty
+    # project's own image),
+    # version-pinned to the
+    # 1.31.9.1-2-bookworm-fat tag
+    # for amd64 and arm64
+    # (verified from the Docker
+    # Hub API), not latest. The
+    # image is bundled
+    # unmodified. OpenResty is
+    # BSD-2-Clause licensed,
+    # bundled components under
+    # their own BSD/MIT
+    # licences, and the
+    # OpenResty name belongs to
+    # its owner (see the .lang,
+    # disclosed in all 26
+    # languages). It is an nginx
+    # + LuaJIT web application
+    # server in one container on
+    # this one port. No external
+    # database is used.
+    image: openresty/openresty:1.31.9.1-2-bookworm-fat
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The TOS data folder holds
+    # two subfolders: html
+    # (mounted over the image's
+    # document root; put your
+    # static site there with the
+    # NAS file manager) and conf
+    # (mounted over the image's
+    # configuration directory;
+    # nginx.conf there is the
+    # server configuration,
+    # including Lua locations).
+    # An empty data folder is
+    # safe: the start command
+    # below seeds a sample page,
+    # a sample Lua endpoint and
+    # a default nginx.conf on
+    # first start (verified
+    # live) and never overwrites
+    # existing files. Privacy:
+    # anyone who can read the
+    # app data folder can read
+    # your site files and
+    # configuration; protect and
+    # back it up. Deleting the
+    # app data folder deletes
+    # your site and
+    # configuration (disclosed
+    # in all 26 languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data/html:/usr/local/openresty/nginx/html
+      - /Volume1/DockerAppData/__APP_ID__/data/conf:/usr/local/openresty/nginx/conf
+    # HTTP port only (80 inside
+    # the container): the site
+    # is at http://<NAS>:18338/
+    # and the seeded Lua sample
+    # at http://<NAS>:18338/lua.
+    # There is NO login and no
+    # packaged password, and the
+    # HTTP is unencrypted: use
+    # it only on a trusted LAN
+    # and never expose it to
+    # the internet (see the
+    # .lang, disclosed in all 26
+    # languages). Only this one
+    # host port is published, so
+    # extra listen ports added
+    # in the configuration are
+    # not reachable from the LAN
+    # unless they reuse port 80
+    # with different server
+    # names.
+    ports:
+      - "18338:80"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+    # user: "0:0" is DELIBERATE:
+    # the nginx master process
+    # must start as root to bind
+    # port 80, read the
+    # configuration and open the
+    # log files, and the wrapper
+    # below must seed the TOS
+    # data folder on first
+    # start; worker processes
+    # run as the unprivileged
+    # www-data user (user
+    # directive in the seeded
+    # nginx.conf), never as
+    # root. This root exemption
+    # is disclosed in the .lang
+    # in all 26 languages and in
+    # the submission Remarks. No
+    # credential is packaged and
+    # none is generated: there
+    # is no login at all (above).
+    # Third-party API
+    # disclosure: this package
+    # sends no data to
+    # third-party APIs and no
+    # analytics or telemetry;
+    # reverse-proxy or Lua
+    # connections happen only if
+    # the administrator
+    # configures them in
+    # nginx.conf. This is
+    # disclosed in the .lang in
+    # all 26 languages.
+    user: "0:0"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /usr/local/openresty/nginx/html /usr/local/openresty/nginx/conf /usr/local/openresty/nginx/logs
+        if [ ! -f /usr/local/openresty/nginx/conf/nginx.conf ]; then
+          cat > /usr/local/openresty/nginx/conf/nginx.conf <<'EOF'
+        user www-data;
+        worker_processes 1;
+        error_log /usr/local/openresty/nginx/logs/error.log warn;
+        pid /usr/local/openresty/nginx/logs/nginx.pid;
+        events { worker_connections 1024; }
+        http {
+            types {
+                text/html html htm;
+                text/css css;
+                application/javascript js;
+                application/json json;
+                image/png png;
+                image/jpeg jpg jpeg;
+                image/gif gif;
+                image/svg+xml svg;
+                image/x-icon ico;
+                text/plain txt;
+            }
+            default_type application/octet-stream;
+            access_log /usr/local/openresty/nginx/logs/access.log;
+            sendfile on;
+            client_body_temp_path /tmp/client_body_temp;
+            proxy_temp_path /tmp/proxy_temp;
+            fastcgi_temp_path /tmp/fastcgi_temp;
+            uwsgi_temp_path /tmp/uwsgi_temp;
+            scgi_temp_path /tmp/scgi_temp;
+            server {
+                listen 80;
+                server_name _;
+                location / {
+                    root /usr/local/openresty/nginx/html;
+                    index index.html index.htm;
+                }
+                location /lua {
+                    default_type text/plain;
+                    content_by_lua_block {
+                        ngx.say("Hello from Lua on OpenResty!")
+                    }
+                }
+                error_page 500 502 503 504 /50x.html;
+                location = /50x.html {
+                    root /usr/local/openresty/nginx/html;
+                }
+            }
+        }
+        EOF
+        fi
+        if [ -z "$(ls -A /usr/local/openresty/nginx/html)" ]; then
+          cat > /usr/local/openresty/nginx/html/index.html <<'EOF'
+        <!DOCTYPE html>
+        <html><head><meta charset="utf-8"><title>OpenResty on TerraMaster NAS</title></head>
+        <body><h1>It works!</h1><p>This page is served by OpenResty (nginx + LuaJIT) from the html folder in the app data folder. Replace index.html with your own static site, edit nginx.conf in the conf folder for Lua locations or a reverse proxy, then restart the app. A sample Lua endpoint is at <a href="/lua">/lua</a>.</p></body></html>
+        EOF
+          printf '%s\n' '<!DOCTYPE html>' '<html><head><meta charset="utf-8"><title>Error</title></head><body><h1>An error occurred.</h1></body></html>' > /usr/local/openresty/nginx/html/50x.html
+        fi
+        exec /usr/bin/openresty -g 'daemon off;'
+    healthcheck:
+      # HTTP probe of / over bash
+      # /dev/tcp (the bookworm-fat
+      # image ships bash; probe
+      # form verified live):
+      # exits 0 only when /
+      # answers HTTP 200. If the
+      # configuration is changed
+      # so / no longer answers
+      # 200, the container reports
+      # unhealthy even though the
+      # server is running.
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/80; printf 'GET / HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n' >&3; grep -q '200' <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+x-app-meta:
+  web:
+    port: 18338
+    protocol: http
